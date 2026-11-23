@@ -6399,25 +6399,15 @@ function ReportViewer({ report, onBack, initialFromDate, initialToDate }) {
     fetchReportData();
   }, [fetchReportData]);
 
-  const [activeSeriesNo, setActiveSeriesNo] = React.useState(null);
-
-  const handlePrint = async () => {
-    if (report.title === "Cashier Shift Report") {
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/reports/shift/next-series`, { method: 'POST' });
-        const resData = await res.json();
-        if (resData.success && resData.series_number) {
-          const datePart = (fromDate || new Date().toISOString().slice(0, 10)).replace(/-/g, '').slice(2);
-          const seq = String(resData.series_number).padStart(5, '0');
-          setActiveSeriesNo(`CSR-${datePart}-${seq}`);
-        }
-      } catch (err) {
-        console.error('Error getting next series number:', err);
-      }
+  const handlePrint = () => {
+    if (report.title === "Cashier Shift Report" && data?.series_number) {
+      fetch(`${API_BASE_URL}/api/reports/shift/confirm-series`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ series_number: data.series_number })
+      }).catch(err => console.error('Error confirming cashier report series:', err));
     }
-    setTimeout(() => {
-      window.print();
-    }, 150);
+    window.print();
   };
 
   const handleExportCSV = () => {
@@ -6713,7 +6703,7 @@ function ReportViewer({ report, onBack, initialFromDate, initialToDate }) {
 
       const datePart = (fromDate || new Date().toISOString().slice(0, 10)).replace(/-/g, '').slice(2);
       const seqStr = String(data.series_number || 1).padStart(5, '0');
-      const reportSeriesNo = activeSeriesNo || `CSR-${datePart}-${seqStr}`;
+      const reportSeriesNo = `CSR-${datePart}-${seqStr}`;
 
       return (
         <div className="text-black text-[11px] font-sans">

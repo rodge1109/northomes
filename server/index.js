@@ -6315,6 +6315,28 @@ app.get('/api/reports/shift', async (req, res) => {
   }
 });
 
+// POST /api/reports/shift/confirm-series — record that this series number was officially printed/used
+app.post('/api/reports/shift/confirm-series', async (req, res) => {
+  try {
+    const seriesNum = parseInt(req.body.series_number, 10);
+    if (!seriesNum || isNaN(seriesNum)) {
+      return res.status(400).json({ success: false, message: 'Invalid series number' });
+    }
+    const result = await pool.query(`
+      INSERT INTO hotel_settings (key, value)
+      VALUES ('cashier_report_series_counter', $1::text)
+      ON CONFLICT (key) DO UPDATE
+      SET value = GREATEST(COALESCE(NULLIF(hotel_settings.value, ''), '0')::int, $1)::text
+      RETURNING value
+    `, [seriesNum]);
+    const currentVal = parseInt(result.rows[0].value, 10) || seriesNum;
+    res.json({ success: true, series_number: currentVal });
+  } catch (err) {
+    console.error('Error confirming cashier report series:', err);
+    res.status(500).json({ success: false, message: 'Failed to confirm series counter.' });
+  }
+});
+
 // POST /api/reports/shift/next-series — officially advance the series counter upon print/closing
 app.post('/api/reports/shift/next-series', async (req, res) => {
   try {
