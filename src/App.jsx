@@ -3106,7 +3106,7 @@ function AdminDashboard({ setCurrentPage, activeTab, setActiveTab, captureSignat
       </style></head><body>
       <div class="header">
         <div>
-          <div class="brand">NORTHOMES HOTEL & SUITES</div>
+          <div class="brand">NORTHOMES PENSIONNE</div>
           <div style="font-size:10px; color:#666; margin-top:2px;">PELAEZ STREET, BOGO CITY, CEBU, PH 6010</div>
         </div>
         <div class="title">GUEST FOLIO STATEMENT</div>

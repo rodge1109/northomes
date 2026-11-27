@@ -2301,10 +2301,10 @@ app.post('/api/front-desk/walkin', async (req, res) => {
         message: `Room ${room_number} is already booked from ${c.check_in_date.toISOString().slice(0,10)} to ${c.check_out_date.toISOString().slice(0,10)} (${c.full_name}).`
       });
     }
-    const checkInDate = new Date(check_in_date + 'T00:00:00');
-    const isToday = checkInDate.toDateString() === new Date().toDateString();
-    const isFuture = checkInDate > new Date();
-    let initialStatus = (isToday || !isFuture) ? 'checked_in' : 'confirmed';
+    const todayManila = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    const checkInStr = String(check_in_date).slice(0, 10);
+    const isFuture = checkInStr > todayManila;
+    let initialStatus = !isFuture ? 'checked_in' : 'confirmed';
 
       // 3. Current Occupant Check - if room is still occupied by someone who hasn't checked out yet
       const currentOccupant = await pool.query(
@@ -2770,20 +2770,20 @@ app.post('/api/reservations/:id/checkin', async (req, res) => {
   try {
     const { id } = req.params;
     const { roomNumber, idVerified, paymentCollected, notes } = req.body;
-    const existing = await pool.query('SELECT * FROM hotel_reservations WHERE id = $1', [id]);
+    const existing = await pool.query(
+      `SELECT *, to_char(check_in_date, 'YYYY-MM-DD') AS check_in_str FROM hotel_reservations WHERE id = $1`,
+      [id]
+    );
     if (existing.rows.length === 0)
       return res.status(404).json({ success: false, message: 'Reservation not found.' });
     if (['checked_in', 'checked_out'].includes(existing.rows[0].status))
       return res.status(409).json({ success: false, message: `Guest is already ${existing.rows[0].status.replace('_', ' ')}.` });
 
-    // Block early check-in: guest cannot check in before their check-in date
+    // Block early check-in: guest cannot check in before their check-in date (Asia/Manila)
     const reservation = existing.rows[0];
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const checkInDate = new Date(reservation.check_in_date);
-    checkInDate.setHours(0, 0, 0, 0);
-    if (today < checkInDate) {
-      const checkInStr = checkInDate.toISOString().slice(0, 10);
+    const todayManila = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    const checkInStr = reservation.check_in_str || new Date(reservation.check_in_date).toISOString().slice(0, 10);
+    if (todayManila < checkInStr) {
       return res.status(400).json({
         success: false,
         message: `Early check-in is not allowed. This reservation is scheduled for check-in on ${checkInStr}. Please wait until check-in date.`
