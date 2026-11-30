@@ -2757,8 +2757,30 @@ function AdminDashboard({ setCurrentPage, activeTab, setActiveTab, captureSignat
       return fallback;
     };
 
+    const formatActualDate = (raw, fallback) => {
+      if (!raw) return fallback;
+      try {
+        let str = String(raw).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+          const [y, m, d] = str.split('-').map(Number);
+          return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+        if (!str.includes('Z') && !str.includes('+') && str.includes(' ')) {
+          str = str.replace(' ', 'T') + '+08:00';
+        }
+        const dt = new Date(str);
+        if (!isNaN(dt.getTime())) {
+          return dt.toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
+        }
+      } catch (e) {}
+      return fallback;
+    };
+
     const displayCheckInTime = formatActualTime(res.checked_in_at, res.check_in_time || '14:00');
     const displayCheckOutTime = formatActualTime(res.checked_out_at, res.check_out_time || '12:00');
+    const displayCheckOutDate = (res.status === 'checked_out' && res.checked_out_at)
+      ? formatActualDate(res.checked_out_at, fmtD(res.check_out_date))
+      : fmtD(res.check_out_date);
 
     // Check payment methods (GCash, Maya, Cash, Bank Transfer, Other)
     const payMethod = (res.payment_method || '').toLowerCase();
@@ -2885,7 +2907,7 @@ function AdminDashboard({ setCurrentPage, activeTab, setActiveTab, captureSignat
           <td class="lbl">Check-In Date</td>
           <td class="val"><div class="line-input">${fmtD(res.check_in_date)}</div></td>
           <td class="lbl">Check-Out Date</td>
-          <td class="val"><div class="line-input">${fmtD(res.check_out_date)}</div></td>
+          <td class="val"><div class="line-input">${displayCheckOutDate}</div></td>
           <td class="lbl">No. of Nights</td>
           <td class="val"><div class="line-input">${nights}</div></td>
         </tr>
@@ -3062,6 +3084,17 @@ function AdminDashboard({ setCurrentPage, activeTab, setActiveTab, captureSignat
 
     const res = originalRes;
     const fmtD = (d) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+    const fmtActualOutDate = () => {
+      if (res.status === 'checked_out' && res.checked_out_at) {
+        let str = String(res.checked_out_at).trim();
+        if (!str.includes('Z') && !str.includes('+') && str.includes(' ')) str = str.replace(' ', 'T') + '+08:00';
+        const dt = new Date(str);
+        if (!isNaN(dt.getTime())) {
+          return dt.toLocaleDateString('en-US', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric' });
+        }
+      }
+      return fmtD(res.check_out_date);
+    };
     const fmtA = (n) => `₱${parseFloat(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     const nights = Math.max(1, Math.round((new Date(res.check_out_date || res.check_in_date) - new Date(res.check_in_date)) / 86400000));
     
@@ -3114,7 +3147,7 @@ function AdminDashboard({ setCurrentPage, activeTab, setActiveTab, captureSignat
       <h2>Guest: ${res.full_name || 'Guest'}</h2>
       <p class="sub">Booking: ${res.id ? 'RES-' + String(res.id).padStart(5, '0') : '—'} &middot; Room: ${res.room_number || 'TBA'} (${res.room_type || 'Standard'})</p>
       <table style="margin-bottom:20px;">
-        <tr><td style="color:#666;width:120px;">Check-in Date</td><td><strong>${fmtD(res.check_in_date)}</strong></td><td style="color:#666;width:120px;">Check-out Date</td><td><strong>${fmtD(res.check_out_date)}</strong></td></tr>
+        <tr><td style="color:#666;width:120px;">Check-in Date</td><td><strong>${fmtD(res.check_in_date)}</strong></td><td style="color:#666;width:120px;">Check-out Date</td><td><strong>${fmtActualOutDate()}</strong></td></tr>
         <tr><td style="color:#666;">Nights Stayed</td><td>${nights}</td><td style="color:#666;">Guests</td><td>${res.number_of_guests || 1}</td></tr>
       </table>
       <h3 style="margin:16px 0 8px; border-bottom:1px solid #ddd; padding-bottom:4px; font-size:14px;">Charges & Fees</h3>

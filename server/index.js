@@ -22,10 +22,10 @@ app.use(express.json({ limit: '10mb' }));
 const { v2: cloudinary } = require('cloudinary');
 const { CloudinaryStorage } = require('multer-storage-cloudinary');
 
-cloudinary.config({ 
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME, 
-  api_key: process.env.CLOUDINARY_API_KEY, 
-  api_secret: process.env.CLOUDINARY_API_SECRET 
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
 const storage = new CloudinaryStorage({
@@ -82,7 +82,7 @@ transporter.sendMail = async (mailOptions) => {
   if (resendApiKey) {
     // Make sure the 'from' email is strictly from the verified domain
     const fromAddress = mailOptions.from || `Northomes Pensione <${process.env.EMAIL_USER}>`;
-    
+
     // Resend API
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -223,7 +223,7 @@ const sendHotelConfirmationEmail = async (reservation) => {
   } catch (err) { console.error('Error fetching settings', err); }
 
   const subject = settings.email_booking_subject || 'Booking Confirmation - Northomes Pensionne';
-  
+
   const defaultBody = `<h2 style="color: #00754A;">Booking Confirmed!</h2>
 <p>Dear <strong>{{full_name}}</strong>,</p>
 <p>Your reservation has been successfully confirmed. Below are your booking details:</p>
@@ -334,7 +334,7 @@ initDocumentsTable().catch(err => console.error('Failed to init documents table:
 
 // ─── Front Desk columns (safe, additive migrations) ───────────────────────────
 const initFrontDeskColumns = async () => {
-    const migrations = [
+  const migrations = [
     // created_at is TIMESTAMP (no tz) and is read back as a raw string, so it must be stored as Manila wall-clock
     // regardless of the DB session time zone (poolers can drop the per-session SET TIME ZONE).
     `DO $$ BEGIN
@@ -409,7 +409,7 @@ const initFolioTables = async () => {
   await pool.query(`ALTER TABLE hotel_folio_items ADD COLUMN IF NOT EXISTS voided BOOLEAN NOT NULL DEFAULT false`);
   await pool.query(`ALTER TABLE hotel_folio_items ADD COLUMN IF NOT EXISTS void_reason TEXT DEFAULT ''`);
   await pool.query(`ALTER TABLE hotel_folio_items ADD COLUMN IF NOT EXISTS posted_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP`);
-  
+
   // Safe migration to TIMESTAMPTZ if they were previously created as TIMESTAMP
   await pool.query(`
     DO $$
@@ -467,9 +467,9 @@ const parseFullName = (fullName) => {
   let first = '';
   let middle = '';
   let last = '';
-  
+
   if (!fullName) return { first, middle, last };
-  
+
   if (fullName.includes(',')) {
     // Format: "LastName, FirstName MiddleName"
     const parts = fullName.split(',');
@@ -523,7 +523,7 @@ const initGuestProfileMigration = async () => {
           company          TEXT DEFAULT ''
     )
   `);
-  
+
   // 1b. Add new guest profile fields
   const addColumns = [
     `ALTER TABLE hotel_guests ADD COLUMN IF NOT EXISTS first_name TEXT DEFAULT ''`,
@@ -559,7 +559,7 @@ const initGuestProfileMigration = async () => {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_hotel_guests_first_name ON hotel_guests(first_name)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_hotel_guests_last_name ON hotel_guests(last_name)`);
   await pool.query(`ALTER TABLE hotel_reservations ADD COLUMN IF NOT EXISTS guest_id INTEGER REFERENCES hotel_guests(id)`);
-  
+
   // 2. Backfill existing reservations
   const unlinked = await pool.query('SELECT * FROM hotel_reservations WHERE guest_id IS NULL');
   if (unlinked.rows.length > 0) {
@@ -568,9 +568,9 @@ const initGuestProfileMigration = async () => {
       const email = (r.email || '').trim().toLowerCase();
       const phone = (r.phone_number || '').trim();
       const fullName = (r.full_name || '').trim();
-      
+
       let guestId = null;
-      
+
       // Step A: Search for existing guest profile
       if (email && fullName) {
         const check = await pool.query('SELECT id FROM hotel_guests WHERE LOWER(email) = $1 AND LOWER(full_name) = $2', [email, fullName.toLowerCase()]);
@@ -587,7 +587,7 @@ const initGuestProfileMigration = async () => {
           if (check.rows.length > 0) guestId = check.rows[0].id;
         }
       }
-      
+
       // Step B: Create guest profile if not found
       if (!guestId) {
         const { first, middle, last } = parseFullName(r.full_name);
@@ -605,13 +605,13 @@ const initGuestProfileMigration = async () => {
         ]);
         guestId = insertRes.rows[0].id;
       }
-      
+
       // Step C: Link reservation to the guest profile
       await pool.query('UPDATE hotel_reservations SET guest_id = $1 WHERE id = $2', [guestId, r.id]);
     }
     console.log('Backfill migration to dedicated guests table completed successfully.');
-    }
-    await pool.query('ALTER TABLE hotel_guests ADD COLUMN IF NOT EXISTS company TEXT DEFAULT \'\'');
+  }
+  await pool.query('ALTER TABLE hotel_guests ADD COLUMN IF NOT EXISTS company TEXT DEFAULT \'\'');
 };
 initGuestProfileMigration().catch(err => console.error('Guest profile migration failed:', err));
 
@@ -647,21 +647,21 @@ const findOrCreateGuest = async (client, data) => {
   let firstName = (data.first_name || '').trim();
   let lastName = (data.last_name || '').trim();
   let middleName = (data.middle_name || '').trim();
-  
+
   if ((!firstName || !lastName) && fullName) {
     const parsed = parseFullName(fullName);
     firstName = parsed.first;
     lastName = parsed.last;
     middleName = middleName || parsed.middle;
   }
-  
+
   if (!fullName && (firstName || lastName)) {
     fullName = `${lastName}, ${firstName}${middleName ? ' ' + middleName : ''}`;
   }
-  
+
   let guestId = null;
   const db = client || pool; // allows transaction context
-  
+
   if (email && fullName) {
     const check = await db.query('SELECT id FROM hotel_guests WHERE LOWER(email) = $1 AND LOWER(full_name) = $2', [email, fullName.toLowerCase()]);
     if (check.rows.length > 0) guestId = check.rows[0].id;
@@ -676,7 +676,7 @@ const findOrCreateGuest = async (client, data) => {
       if (check.rows.length > 0) guestId = check.rows[0].id;
     }
   }
-  
+
   if (!guestId) {
     const insertRes = await db.query(`
       INSERT INTO hotel_guests (
@@ -749,7 +749,7 @@ const findOrCreateGuest = async (client, data) => {
       guestId
     ]);
   }
-  
+
   return guestId;
 };
 
@@ -789,7 +789,7 @@ const initRoomsTable = async () => {
     )
   `);
   // (removed: no longer auto-seed rooms from hotel_reservations)
-  
+
   // Create sample rooms if none exist
   const check = await pool.query('SELECT COUNT(*) FROM hotel_rooms');
   if (parseInt(check.rows[0].count) === 0) {
@@ -952,7 +952,7 @@ app.post('/api/reservations', async (req, res) => {
     const nights = Math.ceil((new Date(checkOutDate) - new Date(checkInDate)) / (1000 * 60 * 60 * 24));
     const smsMessage = `Hi ${reservation.full_name}, your hotel reservation is confirmed! Room: ${reservation.room_type}, Check-in: ${reservation.check_in_date}, Check-out: ${reservation.check_out_date} (${nights} night${nights !== 1 ? 's' : ''}). Ref#${reservation.id}`;
     sendSMS(reservation.phone_number, smsMessage).catch(err => console.error('SMS error:', err));
-    
+
     // Email confirmation (fire-and-forget)
     sendHotelConfirmationEmail(reservation).catch(err => console.error('Email error:', err));
 
@@ -974,7 +974,7 @@ app.post('/api/reservations', async (req, res) => {
 app.get('/api/reservations', async (req, res) => {
   try {
     const { query, startDate, endDate, status } = req.query;
-    
+
     let sql = `
       SELECT r.*, 
              COALESCE(g.title, r.title) AS title,
@@ -1077,9 +1077,9 @@ app.get('/api/room-types/availability', async (req, res) => {
     );
 
     const availability = await Promise.all(
-        roomTypes.rows.map(async (rt) => {
-          const peakRes = await pool.query(
-            `SELECT COALESCE(MAX(night_count), 0)::int AS count
+      roomTypes.rows.map(async (rt) => {
+        const peakRes = await pool.query(
+          `SELECT COALESCE(MAX(night_count), 0)::int AS count
              FROM (
                SELECT COUNT(*) AS night_count
                FROM generate_series($2::date, ($3::date - INTERVAL '1 day')::date, INTERVAL '1 day') AS d(night)
@@ -1089,46 +1089,46 @@ app.get('/api/room-types/availability', async (req, res) => {
                  AND r.check_out_date > d.night
                GROUP BY d.night
              ) sub`,
-            [rt.name, checkIn, checkOut]
-          );
-          const bookedCount = peakRes.rows[0].count;
+          [rt.name, checkIn, checkOut]
+        );
+        const bookedCount = peakRes.rows[0].count;
 
-          const booked = await pool.query(
-            `SELECT DISTINCT room_number FROM hotel_reservations
+        const booked = await pool.query(
+          `SELECT DISTINCT room_number FROM hotel_reservations
              WHERE room_type = $1
                AND status NOT IN ('cancelled', 'checked_out', 'no_show')
                AND check_in_date < $3
                AND check_out_date > $2
                AND room_number IS NOT NULL AND room_number != ''`,
-            [rt.name, checkIn, checkOut]
-          );
-          const bookedRoomNumbers = booked.rows.map(r => r.room_number);
+          [rt.name, checkIn, checkOut]
+        );
+        const bookedRoomNumbers = booked.rows.map(r => r.room_number);
 
-          const ooo = await pool.query(
-            `SELECT room_number FROM hotel_rooms WHERE room_type = $1 AND hk_status = 'out_of_order' AND active = true`,
-            [rt.name]
-          );
-          const oooRoomNumbers = ooo.rows.map(r => r.room_number);
-          const oooCount = ooo.rows.length;
-          
-          const allRooms = await pool.query(
-            `SELECT room_number FROM hotel_rooms WHERE room_type = $1 AND active = true`,
-            [rt.name]
-          );
-          
-          const availableRooms = allRooms.rows
-            .map(r => r.room_number)
-            .filter(rn => !bookedRoomNumbers.includes(rn) && !oooRoomNumbers.includes(rn));
-          
-          const effectiveTotal = Math.max(0, rt.total_rooms - oooCount);
-          return { 
-            ...rt, 
-            booked: bookedCount, 
-            available: Math.max(0, effectiveTotal - bookedCount),
-            availableRooms
-          };
-        })
-      );
+        const ooo = await pool.query(
+          `SELECT room_number FROM hotel_rooms WHERE room_type = $1 AND hk_status = 'out_of_order' AND active = true`,
+          [rt.name]
+        );
+        const oooRoomNumbers = ooo.rows.map(r => r.room_number);
+        const oooCount = ooo.rows.length;
+
+        const allRooms = await pool.query(
+          `SELECT room_number FROM hotel_rooms WHERE room_type = $1 AND active = true`,
+          [rt.name]
+        );
+
+        const availableRooms = allRooms.rows
+          .map(r => r.room_number)
+          .filter(rn => !bookedRoomNumbers.includes(rn) && !oooRoomNumbers.includes(rn));
+
+        const effectiveTotal = Math.max(0, rt.total_rooms - oooCount);
+        return {
+          ...rt,
+          booked: bookedCount,
+          available: Math.max(0, effectiveTotal - bookedCount),
+          availableRooms
+        };
+      })
+    );
 
     res.json({ success: true, availability });
   } catch (error) {
@@ -1156,19 +1156,19 @@ app.get('/api/promos', async (req, res) => {
   }
 });
 
-  // Contact Form Endpoints
+// Contact Form Endpoints
 app.post('/api/contact', async (req, res) => {
   try {
     const { name, email, subject, message } = req.body;
     if (!name || !email || !message) {
       return res.status(400).json({ success: false, message: 'Name, email, and message are required.' });
     }
-    
+
     await pool.query(
       `INSERT INTO hotel_contact_messages (name, email, subject, message) VALUES ($1, $2, $3, $4)`,
       [name, email, subject || 'General Inquiry', message]
     );
-    
+
     res.json({ success: true, message: 'Message sent successfully.' });
   } catch (err) {
     console.error('Error saving contact message:', err);
@@ -1244,13 +1244,13 @@ app.post('/api/promos/validate', async (req, res) => {
 
     const primaryRoomType = roomType || Object.keys(pricesByRoomType)[0];
 
-    res.json({ 
-       success: true, 
-       message: 'Promo code applied successfully!', 
-       discountedPrice: pricesByRoomType[primaryRoomType],
-       originalPrice: originalPricesByRoomType[primaryRoomType],
-       pricesByRoomType,
-       originalPricesByRoomType
+    res.json({
+      success: true,
+      message: 'Promo code applied successfully!',
+      discountedPrice: pricesByRoomType[primaryRoomType],
+      originalPrice: originalPricesByRoomType[primaryRoomType],
+      pricesByRoomType,
+      originalPricesByRoomType
     });
   } catch (err) {
     console.error('Error validating promo code:', err);
@@ -1294,7 +1294,7 @@ app.put('/api/admin/room-types/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { name, description, totalRooms, pricePerNight, maxGuests, amenities, floor, area, active, images } = req.body;
-    
+
     let query, params;
     if (images !== undefined) {
       const imageArray = Array.isArray(images) ? images : [];
@@ -1444,14 +1444,14 @@ app.post('/api/test-email', async (req, res) => {
   try {
     const { to } = req.body;
     if (!to) return res.status(400).json({ success: false, message: 'Missing "to" email address.' });
-    
+
     const mailOptions = {
       from: process.env.EMAIL_USER,
       to,
       subject: 'Test Email - Northomes Pensionne',
       text: 'This is a test email from the Northomes Pensionne system to verify that the email settings are working correctly.'
     };
-    
+
     await transporter.sendMail(mailOptions);
     res.json({ success: true, message: 'Test email sent successfully!' });
   } catch (error) {
@@ -1501,9 +1501,9 @@ app.get('/api/front-desk/arrivals', async (req, res) => {
       const n = parseInt(r.count);
       stats.total += n;
       if (r.status === 'checked_in') stats.checkedIn += n;
-      if (r.status === 'pending')    stats.pending   += n;
-      if (r.status === 'confirmed')  stats.confirmed += n;
-      if (r.status === 'no_show')    stats.noShow    += n;
+      if (r.status === 'pending') stats.pending += n;
+      if (r.status === 'confirmed') stats.confirmed += n;
+      if (r.status === 'no_show') stats.noShow += n;
     });
     res.json({ success: true, arrivals: arrivals.rows, date, stats });
   } catch (err) {
@@ -1959,19 +1959,19 @@ app.get('/api/folio/:reservationId', async (req, res) => {
     const refunds = paymentsResult.rows
       .filter(p => !p.voided && parseFloat(p.amount) < 0)
       .reduce((sum, p) => sum + Math.abs(parseFloat(p.amount)), 0);
-      
+
     res.json({
       success: true,
       reservation: resResult.rows[0],
       items: itemsResult.rows,
       payments: paymentsResult.rows,
-      totals: { 
-        charges, 
-        payments, 
-        adjustments, 
-        deposits, 
-        refunds, 
-        balance: (charges - adjustments) - (payments + deposits - refunds) 
+      totals: {
+        charges,
+        payments,
+        adjustments,
+        deposits,
+        refunds,
+        balance: (charges - adjustments) - (payments + deposits - refunds)
       },
     });
   } catch (err) {
@@ -1990,7 +1990,7 @@ app.post('/api/folio/:reservationId/charge', async (req, res) => {
     const qty = parseInt(quantity) || 1;
     const price = parseFloat(unit_price);
     const amount = qty * price;
-    
+
     let customPostedAt = null;
     if (date) {
       const cleanDate = String(date).split('T')[0].slice(0, 10);
@@ -2008,7 +2008,7 @@ app.post('/api/folio/:reservationId/charge', async (req, res) => {
       }
       customPostedAt = `${cleanDate}T${cleanTime}+08:00`;
     }
-    
+
     const result = await pool.query(
       `INSERT INTO hotel_folio_items (reservation_id, charge_type, description, quantity, unit_price, amount, posted_at)
        VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::text IS NOT NULL AND $7::text != '' THEN $7::timestamptz ELSE CURRENT_TIMESTAMP END) RETURNING *`,
@@ -2028,7 +2028,7 @@ app.post('/api/folio/:reservationId/payment', async (req, res) => {
     const { payment_method, amount, reference, date, time, notes, cashier_name } = req.body;
     if (!payment_method || !amount)
       return res.status(400).json({ success: false, message: 'payment_method and amount are required.' });
-    
+
     let customPostedAt = null;
     if (date) {
       const cleanDate = String(date).split('T')[0].slice(0, 10);
@@ -2046,7 +2046,7 @@ app.post('/api/folio/:reservationId/payment', async (req, res) => {
       }
       customPostedAt = `${cleanDate}T${cleanTime}+08:00`;
     }
-    
+
     const result = await pool.query(
       `INSERT INTO hotel_folio_payments (reservation_id, payment_method, amount, reference, posted_at, notes, cashier_name)
        VALUES ($1, $2, $3, $4, CASE WHEN $5::text IS NOT NULL AND $5::text != '' THEN $5::timestamptz ELSE CURRENT_TIMESTAMP END, $6, $7) RETURNING *`,
@@ -2298,7 +2298,7 @@ app.post('/api/front-desk/walkin', async (req, res) => {
       const c = roomConflict.rows[0];
       return res.status(409).json({
         success: false,
-        message: `Room ${room_number} is already booked from ${c.check_in_date.toISOString().slice(0,10)} to ${c.check_out_date.toISOString().slice(0,10)} (${c.full_name}).`
+        message: `Room ${room_number} is already booked from ${c.check_in_date.toISOString().slice(0, 10)} to ${c.check_out_date.toISOString().slice(0, 10)} (${c.full_name}).`
       });
     }
     const todayManila = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
@@ -2306,14 +2306,14 @@ app.post('/api/front-desk/walkin', async (req, res) => {
     const isFuture = checkInStr > todayManila;
     let initialStatus = !isFuture ? 'checked_in' : 'confirmed';
 
-      // 3. Current Occupant Check - if room is still occupied by someone who hasn't checked out yet
-      const currentOccupant = await pool.query(
-        `SELECT id FROM hotel_reservations WHERE room_number = $1 AND status = 'checked_in'`,
-        [room_number]
-      );
-      if (currentOccupant.rows.length > 0 && initialStatus === 'checked_in') {
-        initialStatus = 'confirmed'; // Auto fallback to confirmed so we don't double-check-in
-      }
+    // 3. Current Occupant Check - if room is still occupied by someone who hasn't checked out yet
+    const currentOccupant = await pool.query(
+      `SELECT id FROM hotel_reservations WHERE room_number = $1 AND status = 'checked_in'`,
+      [room_number]
+    );
+    if (currentOccupant.rows.length > 0 && initialStatus === 'checked_in') {
+      initialStatus = 'confirmed'; // Auto fallback to confirmed so we don't double-check-in
+    }
     // Find or create the guest profile in hotel_guests
     let guestId = null;
     // Returning guest picked from search: link directly to their profile instead of matching by name text
@@ -2353,7 +2353,7 @@ app.post('/api/front-desk/walkin', async (req, res) => {
         birth_date || null, nationality || '', country || '',
         address || '', city || '', id_type || '', id_number || '',
         purpose || '', eta || '', payment_method || '', deposit_amount || 0,
-          initialStatus, guestId, company || '', customCheckInAt
+        initialStatus, guestId, company || '', customCheckInAt
       ]
     );
     // Auto-upsert room record
@@ -2390,9 +2390,9 @@ app.patch('/api/reservations/:id/profile', async (req, res) => {
     if (resRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Reservation not found.' });
     }
-    
+
     let guestId = resRes.rows[0].guest_id;
-    
+
     // If no guest_id is linked, find or create one
     if (!guestId) {
       guestId = await findOrCreateGuest(null, {
@@ -2480,7 +2480,7 @@ app.patch('/api/reservations/:id/signature', async (req, res) => {
   try {
     const { id } = req.params;
     const { signature } = req.body;
-    
+
     if (!signature) {
       return res.status(400).json({ success: false, message: 'Signature data is required.' });
     }
@@ -2535,7 +2535,7 @@ app.post('/api/reservations/:id/documents', async (req, res) => {
     const { id } = req.params;
     const { file_name, file_url } = req.body;
     if (!file_name || !file_url) return res.status(400).json({ success: false, message: 'Missing file details.' });
-    
+
     const result = await pool.query(
       'INSERT INTO hotel_reservation_documents (reservation_id, file_name, file_url) VALUES ($1, $2, $3) RETURNING *',
       [id, file_name, file_url]
@@ -2585,9 +2585,9 @@ app.get('/api/front-desk/tape-chart', async (req, res) => {
       );
       rooms = rtRes.rows.map(rt => ({
         room_number: rt.room_type,
-        room_type:   rt.room_type,
-        floor:       null,
-        type_row:    true,
+        room_type: rt.room_type,
+        floor: null,
+        type_row: true,
         total_rooms: rt.total_rooms,
       }));
       typeView = true;
@@ -2631,7 +2631,7 @@ app.get('/api/rooms', async (req, res) => {
           ELSE 4
         END ASC
     `);
-    
+
     // Deduplicate rooms in case multiple reservations matched the join
     const uniqueRooms = [];
     const seen = new Set();
@@ -2641,7 +2641,7 @@ app.get('/api/rooms', async (req, res) => {
         uniqueRooms.push(row);
       }
     }
-    
+
     res.json({ success: true, rooms: uniqueRooms });
   } catch (err) {
     console.error(err);
@@ -2805,7 +2805,7 @@ app.post('/api/reservations/:id/checkin', async (req, res) => {
         const c = roomConflict.rows[0];
         return res.status(409).json({
           success: false,
-          message: `Room ${roomNumber} conflicts with an existing booking for ${c.full_name} (${c.check_in_date.toISOString().slice(0,10)} – ${c.check_out_date.toISOString().slice(0,10)}).`
+          message: `Room ${roomNumber} conflicts with an existing booking for ${c.full_name} (${c.check_in_date.toISOString().slice(0, 10)} – ${c.check_out_date.toISOString().slice(0, 10)}).`
         });
       }
     }
@@ -3093,7 +3093,7 @@ app.patch('/api/reservations/:id/extend', async (req, res) => {
       warning: hasConflict && !move_to_room ? 'Saved despite a booking conflict. Please resolve the double booking.' : null
     });
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => { });
     console.error('Extend stay error:', err);
     res.status(500).json({ success: false, message: 'Failed to extend stay.' });
   } finally {
@@ -3117,7 +3117,7 @@ app.get('/api/corporate-accounts', async (req, res) => {
 app.post('/api/corporate-accounts', async (req, res) => {
   try {
     const { company_name, account_number, contact_person, contact_email, contact_phone, credit_limit } = req.body;
-    
+
     // Check if account_number exists
     const existing = await pool.query("SELECT * FROM hotel_corporate_accounts WHERE account_number = $1", [account_number]);
     if (existing.rows.length > 0) {
@@ -3266,13 +3266,13 @@ app.post('/api/corporate-accounts/:id/payments', async (req, res) => {
     );
 
     // 2. Format details
-    const paymentRef = (reference && reference.trim()) 
-      ? reference.trim() 
+    const paymentRef = (reference && reference.trim())
+      ? reference.trim()
       : `PAY-${Date.now().toString().slice(-6)}`;
-    
+
     const payMethod = payment_method || 'Bank Transfer';
     const payDate = date || new Date().toISOString().split('T')[0];
-    const desc = notes && notes.trim() 
+    const desc = notes && notes.trim()
       ? `Corporate Payment - ${payMethod}: ${notes.trim()}`
       : `Corporate Payment - ${payMethod}`;
 
@@ -3347,15 +3347,15 @@ app.post('/api/corporate-accounts/:id/adjustments', async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7, 'Adjustment', $8)
        RETURNING *`,
       [id, adjDate, ref, desc,
-       direction === 'debit' ? parsedAmount : 0,
-       direction === 'credit' ? parsedAmount : 0,
-       newBalance, cashier_name || 'Front Desk']
+        direction === 'debit' ? parsedAmount : 0,
+        direction === 'credit' ? parsedAmount : 0,
+        newBalance, cashier_name || 'Front Desk']
     );
 
     await client.query('COMMIT');
     res.json({ success: true, message: 'Adjustment recorded.', account: updatedAccRes.rows[0], ledgerEntry: ledgerRes.rows[0] });
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    await client.query('ROLLBACK').catch(() => { });
     console.error('Corporate adjustment error:', err);
     res.status(500).json({ success: false, message: 'Failed to record adjustment.' });
   } finally {
@@ -3368,7 +3368,7 @@ app.post('/api/reservations/:id/checkout', async (req, res) => {
   try {
     const { id } = req.params;
     const { chargeToCorporate, corporateAccountId } = req.body || {};
-    
+
     const existing = await pool.query('SELECT * FROM hotel_reservations WHERE id = $1', [id]);
     if (existing.rows.length === 0)
       return res.status(404).json({ success: false, message: 'Reservation not found.' });
@@ -3392,13 +3392,13 @@ app.post('/api/reservations/:id/checkout', async (req, res) => {
            VALUES ($1, $2, $3, $4)`,
           [id, 'Corporate Transfer', balance, `CORP-${corporateAccountId}`]
         );
-        
+
         // Update corporate account balance
         await pool.query(
           `UPDATE hotel_corporate_accounts SET balance = balance + $1 WHERE id = $2`,
           [balance, corporateAccountId]
         );
-        
+
         // Insert corporate ledger entry
         await pool.query(
           `INSERT INTO hotel_corporate_ledgers (account_id, date, reference, description, debit, credit, balance)
@@ -3409,7 +3409,10 @@ app.post('/api/reservations/:id/checkout', async (req, res) => {
     }
 
     const result = await pool.query(
-      `UPDATE hotel_reservations SET status = 'checked_out', checked_out_at = NOW()
+      `UPDATE hotel_reservations
+       SET status = 'checked_out',
+           checked_out_at = NOW(),
+           check_out_date = (NOW() AT TIME ZONE 'Asia/Manila')::date
        WHERE id = $1 RETURNING *`,
       [id]
     );
@@ -3432,7 +3435,7 @@ app.patch('/api/reservations/:id/status', async (req, res) => {
     const allowed = ['pending', 'confirmed', 'cancelled', 'no_show'];
     if (!allowed.includes(status))
       return res.status(400).json({ success: false, message: `Invalid status. Allowed: ${allowed.join(', ')}` });
-      
+
     let query = 'UPDATE hotel_reservations SET status = $1 WHERE id = $2 RETURNING *';
     let params = [status, id];
 
@@ -3496,7 +3499,7 @@ app.delete('/api/reservations/:id', async (req, res) => {
     await pool.query('DELETE FROM hotel_folio_items WHERE reservation_id = $1', [id]);
     await pool.query('DELETE FROM hotel_folio_payments WHERE reservation_id = $1', [id]);
     await pool.query('DELETE FROM hotel_reservations WHERE id = $1', [id]);
-    
+
     res.json({ success: true, message: 'Reservation deleted.' });
   } catch (err) {
     console.error('Delete error:', err);
@@ -3508,7 +3511,7 @@ app.patch('/api/reservations/:id/edit', async (req, res) => {
   try {
     const { id } = req.params;
     const { room_number, check_in_date, check_in_time } = req.body;
-    
+
     // Check if room is available
     if (room_number) {
       const conflict = await pool.query(
@@ -4034,12 +4037,12 @@ app.post('/api/admin/login', async (req, res) => {
     if (result.rows.length > 0) {
       const staff = result.rows[0];
       const match = await bcrypt.compare(password, staff.password_hash);
-      
+
       if (match) {
         const token = Math.random().toString(36).substring(2) + Date.now().toString(36);
         let permissions = [];
-        try { permissions = typeof staff.permissions === 'string' ? JSON.parse(staff.permissions) : staff.permissions; } catch (e) {}
-        
+        try { permissions = typeof staff.permissions === 'string' ? JSON.parse(staff.permissions) : staff.permissions; } catch (e) { }
+
         sessions.set(token, { username: staff.username, full_name: staff.full_name, permissions, staff_id: staff.id, loginTime: new Date() });
 
         return res.json({
@@ -4103,7 +4106,7 @@ app.get('/api/staff', async (req, res) => {
 app.post('/api/staff', async (req, res) => {
   try {
     const { username, password, full_name, permissions } = req.body;
-    
+
     // Check if username exists
     const existing = await pool.query('SELECT id FROM hotel_staff WHERE username = $1', [username]);
     if (existing.rows.length > 0) {
@@ -4112,13 +4115,13 @@ app.post('/api/staff', async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const hash = await bcrypt.hash(password, salt);
-    
+
     const permsJson = JSON.stringify(permissions || []);
     const result = await pool.query(
       'INSERT INTO hotel_staff (username, password_hash, full_name, permissions) VALUES ($1, $2, $3, $4) RETURNING id, username, full_name, permissions',
       [username, hash, full_name, permsJson]
     );
-    
+
     res.json({ success: true, message: 'Staff member added', staff: result.rows[0] });
   } catch (error) {
     console.error('Error adding staff:', error);
@@ -4131,7 +4134,7 @@ app.put('/api/staff/:id/permissions', async (req, res) => {
     const { id } = req.params;
     const { permissions } = req.body;
     const permsJson = JSON.stringify(permissions || []);
-    
+
     await pool.query('UPDATE hotel_staff SET permissions = $1 WHERE id = $2', [permsJson, id]);
     res.json({ success: true, message: 'Permissions updated' });
   } catch (error) {
@@ -4143,7 +4146,7 @@ app.put('/api/staff/:id/password', async (req, res) => {
   try {
     const { id } = req.params;
     const { password } = req.body;
-    
+
     if (!password || password.length < 4) {
       return res.status(400).json({ success: false, message: 'Password must be at least 4 characters long' });
     }
@@ -4578,7 +4581,7 @@ const sendHotelReminderEmail = async (reservation) => {
 
   const subject = settings.email_reminder_subject || 'Upcoming Check-in Reminder - Northomes Pensionne';
   const rawBody = settings.email_reminder_body || `<h2 style="color: #00754A;">We're excited to see you soon!</h2><p>Dear <strong>{{full_name}}</strong>,</p><p>This is a friendly reminder that your check-in date is coming up tomorrow.</p>`;
-  
+
   const body = rawBody
     .replace(/\{\{full_name\}\}/g, reservation.full_name || '')
     .replace(/\{\{room_type\}\}/g, reservation.room_type || '')
@@ -4936,7 +4939,7 @@ app.get('/api/reports/front-office/manager', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     // Get actual stats for the specific day
     const statsResult = await pool.query(`
       SELECT 
@@ -4993,7 +4996,7 @@ app.get('/api/reports/front-office/manager', async (req, res) => {
     const sellableRooms = totalRooms - outOfOrderRooms;
     const occPercentage = sellableRooms > 0 ? ((occupiedRooms / sellableRooms) * 100).toFixed(1) : '0.0';
     const roomRevenue = parseFloat(s.total_room_revenue) || 0;
-    
+
     // MOCK DATA for missing systems to exactly match the requested UI
     const foodAndBeverage = roomRevenue * 0.24;
     const otherRevenue = roomRevenue * 0.10;
@@ -5001,7 +5004,7 @@ app.get('/api/reports/front-office/manager', async (req, res) => {
     const transport = roomRevenue * 0.032;
     const misc = roomRevenue * 0.01;
     const totalRevenue = roomRevenue + foodAndBeverage + otherRevenue + laundry + transport + misc;
-    
+
     const adr = occupiedRooms > 0 ? (roomRevenue / occupiedRooms).toFixed(2) : '0.00';
     const revpar = totalRooms > 0 ? (roomRevenue / totalRooms).toFixed(2) : '0.00';
 
@@ -5088,7 +5091,7 @@ app.get('/api/reports/front-office/manager', async (req, res) => {
       ],
       weather: { temp: '31°C', condition: 'Sunny', humidity: '62%', wind: '15 km/h', forecast: 'Clear all day' }
     };
-    
+
     res.json(data);
   } catch (error) {
     console.error('Manager report error:', error);
@@ -5175,7 +5178,7 @@ app.get('/api/reports/hotel/management', async (req, res) => {
     const p = [];
     let where = '';
     if (startDate) { p.push(startDate); where += ` AND check_in_date >= $${p.length}::date`; }
-    if (endDate)   { p.push(endDate);   where += ` AND check_in_date <= $${p.length}::date`; }
+    if (endDate) { p.push(endDate); where += ` AND check_in_date <= $${p.length}::date`; }
 
     const [summaryRes, roomTypeRes] = await Promise.all([
       pool.query(`
@@ -5213,21 +5216,21 @@ app.get('/api/reports/hotel/financial', async (req, res) => {
     const fp = [];
     let folioWhere = " WHERE voided=false AND payment_method NOT ILIKE '%Corporate Transfer%'";
     let corpWhere = " WHERE credit > 0";
-    if (startDate) { 
-      fp.push(startDate); 
-      folioWhere += ` AND posted_at::date >= ${fp.length}::date`; 
+    if (startDate) {
+      fp.push(startDate);
+      folioWhere += ` AND posted_at::date >= ${fp.length}::date`;
       corpWhere += ` AND COALESCE(created_at, date::timestamp)::date >= ${fp.length}::date`;
     }
-    if (endDate)   { 
-      fp.push(endDate);   
-      folioWhere += ` AND posted_at::date <= ${fp.length}::date`; 
+    if (endDate) {
+      fp.push(endDate);
+      folioWhere += ` AND posted_at::date <= ${fp.length}::date`;
       corpWhere += ` AND COALESCE(created_at, date::timestamp)::date <= ${fp.length}::date`;
     }
 
     const rp = [];
     let resWhere = '1=1';
     if (startDate) { rp.push(startDate); resWhere += ` AND r.check_in_date >= ${rp.length}::date`; }
-    if (endDate)   { rp.push(endDate);   resWhere += ` AND r.check_in_date <= ${rp.length}::date`; }
+    if (endDate) { rp.push(endDate); resWhere += ` AND r.check_in_date <= ${rp.length}::date`; }
 
     const [chargesRes, paymentsRes, methodsRes, roomRevRes, outListRes] = await Promise.all([
       pool.query(`SELECT COALESCE(SUM(amount),0) as total, COUNT(*) as count FROM hotel_folio_items WHERE voided=false` + (startDate ? ` AND posted_at::date >= '${startDate}'::date` : '') + (endDate ? ` AND posted_at::date <= '${endDate}'::date` : '')),
@@ -5274,7 +5277,7 @@ app.get('/api/reports/hotel/financial', async (req, res) => {
       `),
     ]);
 
-    const totalCharged   = parseFloat(chargesRes.rows[0].total);
+    const totalCharged = parseFloat(chargesRes.rows[0].total);
     const totalCollected = parseFloat(paymentsRes.rows[0].total);
 
     res.json({
@@ -5283,12 +5286,12 @@ app.get('/api/reports/hotel/financial', async (req, res) => {
         totalCharged,
         totalCollected,
         totalOutstanding: totalCharged - totalCollected,
-        chargeCount:  parseInt(chargesRes.rows[0].count),
+        chargeCount: parseInt(chargesRes.rows[0].count),
         paymentCount: parseInt(paymentsRes.rows[0].count),
         collectionRate: totalCharged > 0 ? Math.round((totalCollected / totalCharged) * 100) : 100,
       },
       byPaymentMethod: methodsRes.rows,
-      byRoomType:      roomRevRes.rows,
+      byRoomType: roomRevRes.rows,
       outstandingList: outListRes.rows,
     });
   } catch (err) {
@@ -5304,7 +5307,7 @@ app.get('/api/reports/hotel/daily', async (req, res) => {
     const p = [];
     let where = ' WHERE voided=false';
     if (startDate) { p.push(startDate); where += ` AND posted_at::date >= $${p.length}::date`; }
-    if (endDate)   { p.push(endDate);   where += ` AND posted_at::date <= $${p.length}::date`; }
+    if (endDate) { p.push(endDate); where += ` AND posted_at::date <= $${p.length}::date`; }
 
     const [chargesRes, paymentsRes] = await Promise.all([
       pool.query(`SELECT posted_at::date as date, SUM(amount) as charged FROM hotel_folio_items${where} GROUP BY posted_at::date`, p),
@@ -5351,11 +5354,11 @@ app.get('/api/reports/hotel/monthly', async (req, res) => {
                   GROUP BY month ORDER BY month`, [year]),
     ]);
 
-    const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const map = {};
-    MONTHS.forEach((name, i) => { const m = String(i+1).padStart(2,'0'); map[m] = { month: name, charged: 0, paid: 0, bookings: 0 }; });
-    chargesRes.rows.forEach(r => { if (map[r.month]) map[r.month].charged  = parseFloat(r.charged); });
-    paymentsRes.rows.forEach(r => { if (map[r.month]) map[r.month].paid     = parseFloat(r.paid); });
+    MONTHS.forEach((name, i) => { const m = String(i + 1).padStart(2, '0'); map[m] = { month: name, charged: 0, paid: 0, bookings: 0 }; });
+    chargesRes.rows.forEach(r => { if (map[r.month]) map[r.month].charged = parseFloat(r.charged); });
+    paymentsRes.rows.forEach(r => { if (map[r.month]) map[r.month].paid = parseFloat(r.paid); });
     bookingsRes.rows.forEach(r => { if (map[r.month]) map[r.month].bookings = parseInt(r.bookings); });
 
     const monthly = Object.values(map);
@@ -6270,7 +6273,7 @@ app.get('/api/reports/shift', async (req, res) => {
     let total_cash = 0;
     let total_online = 0;
     let total_card = 0;
-    
+
     for (const p of result.rows) {
       const amt = parseFloat(p.amount) || 0;
       const method = (p.payment_method || '').toLowerCase();
@@ -6578,7 +6581,7 @@ app.get('/api/reports/audit/night-audit', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     // We can fetch from hotel_night_audit_logs or just compute standard audit stats
     const logsResult = await pool.query(`
       SELECT * FROM hotel_night_audit_logs
@@ -6591,16 +6594,16 @@ app.get('/api/reports/audit/night-audit', async (req, res) => {
       FROM hotel_folio_items
       WHERE DATE(posted_at) BETWEEN $1 AND $2 AND voided = false
     `, [start, end]);
-    
+
     const paymentsResult = await pool.query(`
       SELECT COALESCE(SUM(amount), 0) as total_collected
       FROM hotel_folio_payments
       WHERE DATE(posted_at) BETWEEN $1 AND $2 AND voided = false
     `, [start, end]);
 
-    res.json({ 
-      success: true, 
-      logs: logsResult.rows, 
+    res.json({
+      success: true,
+      logs: logsResult.rows,
       stats: {
         total_posted: revenueResult.rows[0].total_posted,
         total_collected: paymentsResult.rows[0].total_collected
@@ -6617,7 +6620,7 @@ app.get('/api/reports/audit/voids', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     const voids = await pool.query(`
       SELECT p.*, r.full_name as guest_name, r.room_number
       FROM hotel_folio_payments p
@@ -6625,7 +6628,7 @@ app.get('/api/reports/audit/voids', async (req, res) => {
       WHERE DATE(p.posted_at) BETWEEN $1 AND $2 AND p.voided = true
       ORDER BY p.posted_at ASC
     `, [start, end]);
-    
+
     res.json({ success: true, voids: voids.rows });
   } catch (error) {
     console.error('Voids error:', error);
@@ -6638,7 +6641,7 @@ app.get('/api/reports/audit/discounts', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     const discounts = await pool.query(`
       SELECT i.*, r.full_name as guest_name, r.room_number
       FROM hotel_folio_items i
@@ -6648,7 +6651,7 @@ app.get('/api/reports/audit/discounts', async (req, res) => {
         AND (i.charge_type ILIKE '%Discount%' OR i.amount < 0)
       ORDER BY i.posted_at ASC
     `, [start, end]);
-    
+
     res.json({ success: true, discounts: discounts.rows });
   } catch (error) {
     console.error('Discounts error:', error);
@@ -6661,7 +6664,7 @@ app.get('/api/reports/audit/refunds', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     const refunds = await pool.query(`
       SELECT p.*, r.full_name as guest_name, r.room_number
       FROM hotel_folio_payments p
@@ -6671,7 +6674,7 @@ app.get('/api/reports/audit/refunds', async (req, res) => {
         AND p.amount < 0
       ORDER BY p.posted_at ASC
     `, [start, end]);
-    
+
     res.json({ success: true, refunds: refunds.rows });
   } catch (error) {
     console.error('Refunds error:', error);
@@ -6684,7 +6687,7 @@ app.get('/api/reports/audit/deleted-charges', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     const deleted = await pool.query(`
       SELECT i.*, r.full_name as guest_name, r.room_number
       FROM hotel_folio_items i
@@ -6692,7 +6695,7 @@ app.get('/api/reports/audit/deleted-charges', async (req, res) => {
       WHERE DATE(i.posted_at) BETWEEN $1 AND $2 AND i.voided = true
       ORDER BY i.posted_at ASC
     `, [start, end]);
-    
+
     res.json({ success: true, deleted: deleted.rows });
   } catch (error) {
     console.error('Deleted charges error:', error);
@@ -6705,7 +6708,7 @@ app.get('/api/reports/audit/deleted-charges', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     const deleted = await pool.query(`
       SELECT i.*, r.full_name as guest_name, r.room_number
       FROM hotel_folio_items i
@@ -6713,7 +6716,7 @@ app.get('/api/reports/audit/deleted-charges', async (req, res) => {
       WHERE DATE(i.posted_at) BETWEEN $1 AND $2 AND i.voided = true
       ORDER BY i.posted_at ASC
     `, [start, end]);
-    
+
     res.json({ success: true, deleted: deleted.rows });
   } catch (error) {
     console.error('Deleted charges error:', error);
@@ -6748,7 +6751,7 @@ app.get('/api/reports/audit/rate-overrides', async (req, res) => {
     const { startDate, endDate } = req.query;
     const start = startDate || new Date().toISOString().split('T')[0];
     const end = endDate || start;
-    
+
     // For now, return items with override in description or empty if none.
     const overrides = await pool.query(`
       SELECT i.*, r.full_name as guest_name, r.room_number
@@ -6759,7 +6762,7 @@ app.get('/api/reports/audit/rate-overrides', async (req, res) => {
         AND i.description ILIKE '%override%'
       ORDER BY i.posted_at ASC
     `, [start, end]);
-    
+
     res.json({ success: true, overrides: overrides.rows });
   } catch (error) {
     console.error('Rate overrides error:', error);
@@ -6784,7 +6787,7 @@ app.get('/api/reports/dashboard-analytics', async (req, res) => {
       WHERE DATE(posted_at) = $1 AND voided = false
       GROUP BY charge_type
     `, [todayStr]);
-    
+
     let roomRevenue = 0;
     let fbRevenue = 0;
     let taxesFees = 0;
@@ -6824,7 +6827,7 @@ app.get('/api/reports/dashboard-analytics', async (req, res) => {
       const rev = parseFloat(r.est_revenue);
       pickup.total7Days.arrivals += arrs;
       pickup.total7Days.revenue += rev;
-      
+
       const diffDays = Math.floor((new Date(r.arr_date) - new Date(todayStr)) / (1000 * 60 * 60 * 24));
       if (diffDays === 1) { pickup.tomorrow.arrivals += arrs; pickup.tomorrow.revenue += rev; }
       if (diffDays === 2) { pickup.day3.arrivals += arrs; pickup.day3.revenue += rev; }
@@ -6836,7 +6839,7 @@ app.get('/api/reports/dashboard-analytics', async (req, res) => {
     for (let i = 6; i >= 0; i--) {
       const d = new Date(today.getTime() - (i * 24 * 60 * 60 * 1000));
       const targetDate = new Date(d.getTime() - (d.getTimezoneOffset() * 60000)).toISOString().split('T')[0];
-      
+
       // Get occupied rooms for that day
       const occRes = await pool.query(`
         SELECT COUNT(*) as occ FROM hotel_reservations
@@ -6844,18 +6847,18 @@ app.get('/api/reports/dashboard-analytics', async (req, res) => {
           AND check_in_date <= $1 AND (check_out_date > $1 OR check_out_date IS NULL)
       `, [targetDate]);
       const occCount = parseInt(occRes.rows[0].occ);
-      
+
       // Get room revenue for that day
       const revRes = await pool.query(`
         SELECT SUM(amount) as rev FROM hotel_folio_items
         WHERE DATE(posted_at) = $1 AND charge_type = 'Room Charge' AND voided = false
       `, [targetDate]);
       const dayRev = parseFloat(revRes.rows[0].rev) || 0;
-      
+
       const occupancyPct = sellableRooms > 0 ? (occCount / sellableRooms) * 100 : 0;
       const adr = occCount > 0 ? (dayRev / occCount) : 0;
       const revpar = sellableRooms > 0 ? (dayRev / sellableRooms) : 0;
-      
+
       historicalStats.push({
         date: targetDate,
         label: i === 0 ? 'Today' : `Day -${i}`,
