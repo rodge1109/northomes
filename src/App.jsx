@@ -13,6 +13,7 @@ const PaymentOptionsTab = React.lazy(() => import('./PaymentOptionsTab'));
 import ContactMapSection from './components/common/ContactMapSection';
 import { playFrontDeskBell } from './utils/audioAlert';
 import NewBookingAlertModal from './components/common/NewBookingAlertModal';
+import MiscPaymentModal from './components/common/MiscPaymentModal';
 
 
 import { API_BASE_URL } from './utils/apiConfig';
@@ -229,6 +230,7 @@ function AdminBillingTab({
   const [voidTransactionOpen, setVoidTransactionOpen] = React.useState(false);
   const [voidTransactionId, setVoidTransactionId] = React.useState('');
   const [voidNotes, setVoidNotes] = React.useState('');
+  const [miscPayOpen, setMiscPayOpen] = React.useState(false);
 
   const filteredGuests = reservations.filter(r => {
     if (filterStatus !== 'All' && r.status !== filterStatus) return false;
@@ -364,9 +366,13 @@ function AdminBillingTab({
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 01-3.46 0"></path></svg>
               <span className="absolute top-0 right-0 w-3 h-3 bg-[#00754A] border-2 border-white rounded-full"></span>
             </button>
-            <button className="flex items-center gap-1.5 bg-[#1E3932] hover:bg-[#142b22] text-white px-4 py-2 rounded-md text-xs font-bold transition-colors">
+            <button onClick={() => setMiscPayOpen(true)} className="flex items-center gap-1.5 bg-[#00754A] hover:bg-[#006241] text-white px-4 py-2 rounded-md text-xs font-bold transition-colors shadow-sm">
+              <Plus className="w-3.5 h-3.5" /> Non-Room Cash
+            </button>
+            <button onClick={() => setAddChargeOpen(true)} className="flex items-center gap-1.5 bg-[#1E3932] hover:bg-[#142b22] text-white px-4 py-2 rounded-md text-xs font-bold transition-colors">
               <Plus className="w-3.5 h-3.5" /> Add Charge
             </button>
+            <MiscPaymentModal open={miscPayOpen} onClose={() => setMiscPayOpen(false)} />
           </div>
         </div>
 
@@ -12243,6 +12249,7 @@ function FrontDeskTab({ reservations = [], printGuestDataSheet, captureSignature
   // Guest Profile modal state
   const [gpOpen, setGpOpen] = React.useState(false);
   const [gpRes, setGpRes] = React.useState(null);
+  const [fdMiscPayOpen, setFdMiscPayOpen] = React.useState(false);
   const [gpForm, setGpForm] = React.useState({});
   const [gpSaving, setGpSaving] = React.useState(false);
   const [gpError, setGpError] = React.useState('');
@@ -13755,15 +13762,24 @@ function FrontDeskTab({ reservations = [], printGuestDataSheet, captureSignature
                   <h3 className="text-[#000000]/87 font-bold text-[14px] tracking-tight leading-tight">Front Desk</h3>
                   <p className="text-black/60 text-xs">Guest management</p>
                 </div>
-                <div className="flex items-center gap-2 bg-white shadow-sm px-3 py-1.5 rounded-full shrink-0">
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
-                  </span>
-                  <span className="text-[#000000]/87 text-xs font-semibold tracking-wide">
-                    {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                  </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => setFdMiscPayOpen(true)}
+                    className="flex items-center gap-1.5 bg-[#00754A] hover:bg-[#006241] text-white px-3 py-1.5 rounded-full text-xs font-bold shadow-sm transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Non-Room Cash
+                  </button>
+                  <div className="flex items-center gap-2 bg-white shadow-sm px-3 py-1.5 rounded-full shrink-0">
+                    <span className="relative flex h-2 w-2">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-white" />
+                    </span>
+                    <span className="text-[#000000]/87 text-xs font-semibold tracking-wide">
+                      {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                    </span>
+                  </div>
                 </div>
+                <MiscPaymentModal open={fdMiscPayOpen} onClose={() => setFdMiscPayOpen(false)} />
               </div>
               {/* Tab row — full width, scrollable */}
               <div className="flex items-center gap-0.5 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>

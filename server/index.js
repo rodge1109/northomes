@@ -436,6 +436,21 @@ const initFolioTables = async () => {
   console.log('Folio tables ready.');
   await pool.query(`ALTER TABLE hotel_corporate_ledgers ADD COLUMN IF NOT EXISTS payment_method VARCHAR(50)`);
   await pool.query(`ALTER TABLE hotel_corporate_ledgers ADD COLUMN IF NOT EXISTS cashier_name VARCHAR(100)`);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS hotel_misc_payments (
+      id SERIAL PRIMARY KEY,
+      payer_name VARCHAR(255) NOT NULL DEFAULT 'Walk-in Customer',
+      category VARCHAR(100) NOT NULL DEFAULT 'Miscellaneous',
+      description TEXT DEFAULT '',
+      payment_method VARCHAR(50) NOT NULL DEFAULT 'Cash',
+      amount NUMERIC(12, 2) NOT NULL,
+      reference VARCHAR(100) DEFAULT '',
+      cashier_name VARCHAR(150) DEFAULT 'Front Desk',
+      voided BOOLEAN NOT NULL DEFAULT FALSE,
+      void_reason TEXT DEFAULT '',
+      posted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
 };
 initFolioTables().catch(err => console.error('Folio table init failed:', err));
 
@@ -6204,6 +6219,79 @@ app.post('/api/admin/night-audit', async (req, res) => {
   }
 });
 
+// ── Non-Room / Miscellaneous Payments (Cash Receipts) ────────────────────────
+// GET /api/misc-payments — list recent non-room payments
+app.get('/api/misc-payments', async (req, res) => {
+  try {
+    const { startDate, endDate } = req.query;
+    let query = `
+      SELECT id, payer_name, category, description, payment_method, amount, reference, cashier_name, voided, void_reason,
+             TO_CHAR(posted_at AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD HH24:MI:SS') as posted_at
+      FROM hotel_misc_payments
+    `;
+    const params = [];
+    if (startDate && endDate) {
+      query += ` WHERE DATE(posted_at AT TIME ZONE 'Asia/Manila') BETWEEN $1 AND $2`;
+      params.push(startDate, endDate);
+    }
+    query += ` ORDER BY posted_at DESC LIMIT 100`;
+    const result = await pool.query(query, params);
+    res.json({ success: true, payments: result.rows });
+  } catch (err) {
+    console.error('Fetch misc payments error:', err);
+    res.status(500).json({ success: false, message: 'Failed to load non-room payments.' });
+  }
+});
+
+// POST /api/misc-payments — record a non-room cash/online payment
+app.post('/api/misc-payments', async (req, res) => {
+  try {
+    const { payer_name, category, description, payment_method, amount, reference, cashier_name } = req.body || {};
+    const parsedAmount = parseFloat(amount);
+    if (!parsedAmount || isNaN(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'Please enter a valid positive amount.' });
+    }
+    const result = await pool.query(
+      `INSERT INTO hotel_misc_payments (payer_name, category, description, payment_method, amount, reference, cashier_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, payer_name, category, description, payment_method, amount, reference, cashier_name, voided, void_reason,
+                 TO_CHAR(posted_at AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD HH24:MI:SS') as posted_at`,
+      [
+        (payer_name || '').trim() || 'Walk-in Customer',
+        (category || '').trim() || 'Miscellaneous',
+        (description || '').trim(),
+        (payment_method || '').trim() || 'Cash',
+        parsedAmount,
+        (reference || '').trim(),
+        (cashier_name || '').trim() || 'Front Desk'
+      ]
+    );
+    res.json({ success: true, payment: result.rows[0], message: 'Non-room payment recorded.' });
+  } catch (err) {
+    console.error('Create misc payment error:', err);
+    res.status(500).json({ success: false, message: 'Failed to record non-room payment.' });
+  }
+});
+
+// PATCH /api/misc-payments/:id/void — void a non-room payment
+app.patch('/api/misc-payments/:id/void', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { reason } = req.body || {};
+    const result = await pool.query(
+      `UPDATE hotel_misc_payments SET voided = true, void_reason = $1 WHERE id = $2 RETURNING *`,
+      [(reason || '').trim(), id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Payment record not found.' });
+    }
+    res.json({ success: true, payment: result.rows[0], message: 'Non-room payment voided.' });
+  } catch (err) {
+    console.error('Void misc payment error:', err);
+    res.status(500).json({ success: false, message: 'Failed to void payment.' });
+  }
+});
+
 // GET /api/reports/shift — fetch shift report
 app.get('/api/reports/shift', async (req, res) => {
   try {
@@ -6216,12 +6304,14 @@ app.get('/api/reports/shift', async (req, res) => {
 
     let folioStaffClause = '1=1';
     let corpStaffClause = '1=1';
+    let miscStaffClause = '1=1';
     const params = [startTime, endTime];
 
     if (staff && staff !== 'All Staff') {
       params.push(staff);
       folioStaffClause = `(p.cashier_name ILIKE $3 OR p.cashier_name = '' OR p.cashier_name IS NULL)`;
       corpStaffClause = `(l.cashier_name ILIKE $3 OR l.cashier_name = '' OR l.cashier_name IS NULL)`;
+      miscStaffClause = `(m.cashier_name ILIKE $3 OR m.cashier_name = '' OR m.cashier_name IS NULL)`;
     }
 
     const query = `
@@ -6249,6 +6339,20 @@ app.get('/api/reports/shift', async (req, res) => {
         AND COALESCE(l.created_at, l.date::timestamp) >= $1 
         AND COALESCE(l.created_at, l.date::timestamp) <= $2
         AND ${corpStaffClause}
+
+      UNION ALL
+
+      SELECT ('misc-' || m.id) as id, NULL as reservation_id,
+             COALESCE(m.payment_method, 'Cash') as payment_method,
+             m.amount, m.reference, m.voided,
+             CASE WHEN COALESCE(m.description, '') != '' THEN m.category || ' - ' || m.description ELSE m.category END as notes,
+             COALESCE(m.cashier_name, 'Front Desk') as cashier_name,
+             TO_CHAR(m.posted_at AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD HH24:MI:SS') as posted_at,
+             COALESCE(NULLIF(m.payer_name, ''), 'Walk-in Customer') as guest_name,
+             'NON-ROOM' as room_number
+      FROM hotel_misc_payments m
+      WHERE m.posted_at >= $1 AND m.posted_at <= $2 AND m.voided = false
+        AND ${miscStaffClause}
 
       ORDER BY posted_at ASC
     `;
@@ -6441,6 +6545,23 @@ app.get('/api/reports/payments', async (req, res) => {
       JOIN hotel_corporate_accounts ca ON ca.id = l.account_id
       WHERE l.credit > 0 
         AND DATE(COALESCE(l.created_at, l.date)) BETWEEN $1 AND $2
+
+      UNION ALL
+
+      SELECT
+        ('misc-' || m.id) as id,
+        NULL as reservation_id,
+        COALESCE(m.payment_method, 'Cash') as payment_method,
+        m.amount,
+        m.reference,
+        m.voided,
+        CASE WHEN COALESCE(m.description, '') != '' THEN m.category || ' - ' || m.description ELSE m.category END as notes,
+        COALESCE(m.cashier_name, 'Front Desk') as cashier_name,
+        TO_CHAR(m.posted_at AT TIME ZONE 'Asia/Manila', 'YYYY-MM-DD HH24:MI:SS') as posted_at,
+        COALESCE(NULLIF(m.payer_name, ''), 'Walk-in Customer') as guest_name,
+        'NON-ROOM' as room_number
+      FROM hotel_misc_payments m
+      WHERE DATE(m.posted_at AT TIME ZONE 'Asia/Manila') BETWEEN $1 AND $2 AND m.voided = false
         
       ORDER BY payment_method ASC, posted_at ASC
     `, [start, end]);
@@ -6459,6 +6580,12 @@ app.get('/api/reports/payments', async (req, res) => {
         FROM hotel_corporate_ledgers l
         WHERE l.credit > 0 
           AND DATE(COALESCE(l.created_at, l.date)) BETWEEN $1 AND $2
+
+        UNION ALL
+
+        SELECT COALESCE(m.payment_method, 'Cash') as payment_method, m.amount
+        FROM hotel_misc_payments m
+        WHERE DATE(m.posted_at AT TIME ZONE 'Asia/Manila') BETWEEN $1 AND $2 AND m.voided = false
       ) combined
       GROUP BY payment_method
       ORDER BY total DESC
